@@ -1,13 +1,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'admin_dashboard_screen.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
 
   @override
-  State<AdminLoginScreen> createState() =>
-      _AdminLoginScreenState();
+  State<AdminLoginScreen> createState() => _AdminLoginScreenState();
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
@@ -50,16 +50,17 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم تسجيل دخول المدير بنجاح'),
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const AdminDashboardScreen(),
         ),
       );
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = 'تعذر الدخول. تأكد من البيانات وصلاحيات الحساب.';
+        errorMessage =
+            'تعذر الدخول. تأكد من البيانات وصلاحيات الحساب.';
       });
     } finally {
       if (mounted) {
