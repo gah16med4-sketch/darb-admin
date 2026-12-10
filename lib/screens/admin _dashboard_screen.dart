@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'admin_stores_screen.dart';
+import 'admin_products_screen.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
@@ -51,9 +52,18 @@ class AdminDashboardScreen extends StatelessWidget {
                         );
                       },
                     ),
-                    const _AdminCard(
+                    _AdminCard(
                       title: 'المنتجات',
                       icon: Icons.inventory_2,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const AdminProductsScreen(),
+                          ),
+                        );
+                      },
                     ),
                     const _AdminCard(
                       title: 'التجار',
