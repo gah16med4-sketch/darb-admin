@@ -1,4 +1,6 @@
+
 import 'package:flutter/material.dart';
+import 'admin_stores_screen.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
@@ -28,7 +30,6 @@ class AdminDashboardScreen extends StatelessWidget {
               const SizedBox(height: 8),
               const Text(
                 'من هنا يمكنك التحكم بجميع خدمات درب.',
-                style: TextStyle(fontSize: 16),
               ),
               const SizedBox(height: 24),
               Expanded(
@@ -36,28 +37,37 @@ class AdminDashboardScreen extends StatelessWidget {
                   crossAxisCount: 2,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  children: const [
+                  children: [
                     _AdminCard(
                       title: 'المتاجر',
                       icon: Icons.store,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const AdminStoresScreen(),
+                          ),
+                        );
+                      },
                     ),
-                    _AdminCard(
+                    const _AdminCard(
                       title: 'المنتجات',
                       icon: Icons.inventory_2,
                     ),
-                    _AdminCard(
+                    const _AdminCard(
                       title: 'التجار',
                       icon: Icons.people,
                     ),
-                    _AdminCard(
+                    const _AdminCard(
                       title: 'الطلبات',
                       icon: Icons.receipt_long,
                     ),
-                    _AdminCard(
+                    const _AdminCard(
                       title: 'السائقون',
                       icon: Icons.delivery_dining,
                     ),
-                    _AdminCard(
+                    const _AdminCard(
                       title: 'الإحصائيات',
                       icon: Icons.bar_chart,
                     ),
@@ -75,29 +85,39 @@ class AdminDashboardScreen extends StatelessWidget {
 class _AdminCard extends StatelessWidget {
   final String title;
   final IconData icon;
+  final VoidCallback? onTap;
 
   const _AdminCard({
     required this.title,
     required this.icon,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Card(
       elevation: 2,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 42, color: Colors.orange),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 42,
+              color: Colors.orange,
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
