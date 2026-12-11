@@ -34,7 +34,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       final user = response.user;
 
       if (user == null) {
-        throw Exception('تعذر تسجيل الدخول');
+        throw Exception('لم يتم العثور على حساب المستخدم');
       }
 
       final profile = await Supabase.instance.client
@@ -43,9 +43,14 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           .eq('id', user.id)
           .maybeSingle();
 
-      if (profile == null || profile['role'] != 'admin') {
+      if (profile == null) {
         await Supabase.instance.client.auth.signOut();
-        throw Exception('هذا الحساب ليس حساب مدير');
+        throw Exception('لم يتم العثور على سجل الحساب في profiles');
+      }
+
+      if (profile['role'] != 'admin') {
+        await Supabase.instance.client.auth.signOut();
+        throw Exception('صلاحية الحساب ليست admin');
       }
 
       if (!mounted) return;
@@ -59,8 +64,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       if (!mounted) return;
 
       setState(() {
-        errorMessage =
-            'تعذر الدخول. تأكد من البيانات وصلاحيات الحساب.';
+        errorMessage = e.toString();
       });
     } finally {
       if (mounted) {
@@ -152,6 +156,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   Text(
                     errorMessage,
                     style: const TextStyle(color: Colors.red),
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ],
