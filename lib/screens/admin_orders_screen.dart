@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,6 +12,15 @@ class AdminOrdersScreen extends StatefulWidget {
 
 class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
   late Future<List<Map<String, dynamic>>> ordersFuture;
+
+  bool updating = false;
+
+  final Map<String, String> statusNames = {
+    'pending': 'قيد الانتظار',
+    'accepted': 'مقبول',
+    'rejected': 'مرفوض',
+    'delivered': 'تم التوصيل',
+  };
 
   @override
   void initState() {
@@ -32,6 +42,10 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
     return value.toString();
   }
 
+  String statusText(dynamic status) {
+    return statusNames[status.toString()] ?? 'غير معروف';
+  }
+
   String dateText(dynamic value) {
     if (value == null) return 'غير محدد';
 
@@ -39,6 +53,51 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
     if (date == null) return 'غير محدد';
 
     return date.toLocal().toString().substring(0, 16);
+  }
+
+  Future<void> updateOrderStatus(
+    int orderId,
+    String newStatus,
+  ) async {
+    setState(() {
+      updating = true;
+    });
+
+    try {
+      await Supabase.instance.client.rpc(
+        'admin_update_order_status',
+        params: {
+          'target_order_id': orderId,
+          'new_status': newStatus,
+        },
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        loadOrders();
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث حالة الطلب بنجاح'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('فشل تحديث الطلب: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          updating = false;
+        });
+      }
+    }
   }
 
   @override
@@ -103,6 +162,8 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                 itemCount: orders.length,
                 itemBuilder: (context, index) {
                   final order = orders[index];
+                  final currentStatus =
+                      order['status']?.toString() ?? 'pending';
 
                   return Card(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -139,10 +200,52 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                             'الدفع: ${valueText(order['payment_method'])}',
                           ),
                           Text(
-                            'الحالة: ${valueText(order['status'])}',
+                            'الحالة: ${statusText(currentStatus)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange,
+                            ),
                           ),
                           Text(
                             'تاريخ الطلب: ${dateText(order['created_at'])}',
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'تغيير حالة الطلب:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<String>(
+                            value: statusNames.containsKey(currentStatus)
+                                ? currentStatus
+                                : null,
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            hint: const Text('اختر الحالة'),
+                            items: statusNames.entries.map((entry) {
+                              return DropdownMenuItem<String>(
+                                value: entry.key,
+                                child: Text(entry.value),
+                              );
+                            }).toList(),
+                            onChanged: updating
+                                ? null
+                                : (value) {
+                                    if (value != null &&
+                                        value != currentStatus) {
+                                      updateOrderStatus(
+                                        order['id'] as int,
+                                        value,
+                                      );
+                                    }
+                                  },
                           ),
                         ],
                       ),
