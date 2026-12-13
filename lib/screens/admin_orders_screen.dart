@@ -31,7 +31,18 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
   void loadOrders() {
     ordersFuture = Supabase.instance.client
         .from('orders')
-        .select()
+        .select('''
+          *,
+          order_items (
+            id,
+            product_id,
+            quantity,
+            price,
+            products (
+              name
+            )
+          )
+        ''')
         .order('created_at', ascending: false);
   }
 
@@ -98,6 +109,65 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
         });
       }
     }
+  }
+
+  Widget buildOrderProducts(dynamic items) {
+    final products = items is List ? items : [];
+
+    if (products.isEmpty) {
+      return const Text('لا توجد منتجات مرتبطة بهذا الطلب');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'المنتجات المطلوبة:',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...products.map((item) {
+          final product = item['products'];
+          final name = product is Map
+              ? valueText(product['name'])
+              : 'منتج غير معروف';
+
+          final quantity =
+              item['quantity'] ?? 0;
+          final price =
+              double.tryParse(item['price'].toString()) ?? 0;
+
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text('الكمية: $quantity'),
+                Text('سعر القطعة: $price شيكل'),
+                Text(
+                  'المجموع: ${(price * (quantity as num)).toStringAsFixed(2)} شيكل',
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
   }
 
   @override
@@ -181,24 +251,12 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                             ),
                           ),
                           const Divider(),
-                          Text(
-                            'الزبون: ${valueText(order['customer_name'])}',
-                          ),
-                          Text(
-                            'الهاتف: ${valueText(order['customer_phone'])}',
-                          ),
-                          Text(
-                            'العنوان: ${valueText(order['delivery_address'])}',
-                          ),
-                          Text(
-                            'الإجمالي: ${valueText(order['total'])} شيكل',
-                          ),
-                          Text(
-                            'رسوم التوصيل: ${valueText(order['delivery_fee'])} شيكل',
-                          ),
-                          Text(
-                            'الدفع: ${valueText(order['payment_method'])}',
-                          ),
+                          Text('الزبون: ${valueText(order['customer_name'])}'),
+                          Text('الهاتف: ${valueText(order['customer_phone'])}'),
+                          Text('العنوان: ${valueText(order['delivery_address'])}'),
+                          Text('الإجمالي: ${valueText(order['total'])} شيكل'),
+                          Text('رسوم التوصيل: ${valueText(order['delivery_fee'])} شيكل'),
+                          Text('الدفع: ${valueText(order['payment_method'])}'),
                           Text(
                             'الحالة: ${statusText(currentStatus)}',
                             style: const TextStyle(
@@ -206,9 +264,9 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                               color: Colors.orange,
                             ),
                           ),
-                          Text(
-                            'تاريخ الطلب: ${dateText(order['created_at'])}',
-                          ),
+                          Text('تاريخ الطلب: ${dateText(order['created_at'])}'),
+                          const Divider(),
+                          buildOrderProducts(order['order_items']),
                           const SizedBox(height: 12),
                           const Text(
                             'تغيير حالة الطلب:',
@@ -241,7 +299,7 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                                     if (value != null &&
                                         value != currentStatus) {
                                       updateOrderStatus(
-                                        order['id'] as int,
+                                        (order['id'] as num).toInt(),
                                         value,
                                       );
                                     }
