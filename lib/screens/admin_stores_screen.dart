@@ -81,12 +81,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
-  Future<void> addStore() async {
+  Future<void> addStore(BuildContext dialogContext) async {
     final name = nameController.text.trim();
     final category = categoryController.text.trim();
-    final fee = double.tryParse(
-      feeController.text.trim(),
-    );
+    final fee = double.tryParse(feeController.text.trim());
 
     if (name.isEmpty || category.isEmpty) {
       showMessage('يرجى إدخال اسم المتجر والتصنيف');
@@ -112,7 +110,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       if (!mounted) return;
 
-      Navigator.pop(context);
+      Navigator.pop(dialogContext);
 
       nameController.clear();
       categoryController.clear();
@@ -212,7 +210,9 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                     backgroundColor: Colors.orange,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: saving ? null : addStore,
+                  onPressed: saving
+                      ? null
+                      : () => addStore(dialogContext),
                   child: saving
                       ? const SizedBox(
                           width: 20,
