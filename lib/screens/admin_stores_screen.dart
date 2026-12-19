@@ -126,7 +126,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     });
 
     try {
-      // أولاً: إضافة المتجر من خلال دالة SQL الآمنة
+      // أولاً: إضافة المتجر
       final storeResult = await supabase.rpc(
         'admin_add_store',
         params: {
@@ -139,9 +139,9 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       final storeId = (storeResult as num).toInt();
 
-      // ثانياً: إرسال دعوة التاجر وربطه بالمتجر
-      await supabase.functions.invoke(
-        'create-merchant',
+      // ثانياً: إرسال دعوة التاجر من خلال rapid-function
+      final response = await supabase.functions.invoke(
+        'rapid-function',
         body: {
           'full_name': merchantName,
           'phone': merchantPhone,
@@ -149,6 +149,24 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
           'store_id': storeId,
         },
       );
+
+      if (response.status < 200 ||
+          response.status >= 300) {
+        throw Exception(
+          'فشل إرسال دعوة التاجر: ${response.data}',
+        );
+      }
+
+      final responseData = response.data;
+
+      if (responseData is! Map ||
+          responseData['success'] != true) {
+        throw Exception(
+          responseData is Map
+              ? responseData['error'] ?? 'لم يتم تأكيد إنشاء حساب التاجر'
+              : 'استجابة غير صحيحة من الخادم',
+        );
+      }
 
       if (!mounted) return;
 
@@ -180,7 +198,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       showMessage(
         'تعذرت إكمال العملية: $e\n'
-        'إذا تم إنشاء المتجر بالفعل فلا تحاول إضافته مرة أخرى.',
+        'قد يكون المتجر قد أُضيف بالفعل. تحقق منه قبل إعادة المحاولة.',
       );
     }
   }
