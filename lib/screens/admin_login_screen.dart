@@ -1,13 +1,16 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'admin_dashboard_screen.dart';
+import 'merchant_orders_screen.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
 
   @override
-  State<AdminLoginScreen> createState() => _AdminLoginScreenState();
+  State<AdminLoginScreen> createState() =>
+      _AdminLoginScreenState();
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
@@ -25,8 +28,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     });
 
     try {
-      final response = await Supabase.instance.client.auth
-          .signInWithPassword(
+      final response =
+          await Supabase.instance.client.auth.signInWithPassword(
         email: emailController.text.trim(),
         password: passwordController.text,
       );
@@ -39,32 +42,50 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('role')
+          .select('role, store_id')
           .eq('id', user.id)
           .maybeSingle();
 
       if (profile == null) {
         await Supabase.instance.client.auth.signOut();
-        throw Exception('لم يتم العثور على سجل الحساب في profiles');
+        throw Exception('لم يتم العثور على سجل الحساب');
       }
 
-      if (profile['role'] != 'admin') {
-        await Supabase.instance.client.auth.signOut();
-        throw Exception('صلاحية الحساب ليست admin');
-      }
+      final role = profile['role']?.toString();
 
       if (!mounted) return;
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const AdminDashboardScreen(),
-        ),
-      );
+      if (role == 'admin') {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => const AdminDashboardScreen(),
+          ),
+        );
+      } else if (role == 'merchant') {
+        final storeId = profile['store_id'];
+
+        if (storeId == null) {
+          await Supabase.instance.client.auth.signOut();
+          throw Exception('هذا الحساب غير مرتبط بمتجر');
+        }
+
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => const MerchantOrdersScreen(),
+          ),
+        );
+      } else {
+        await Supabase.instance.client.auth.signOut();
+
+        throw Exception(
+          'هذا التطبيق مخصص للمديرين والتجار فقط',
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = e.toString();
+        errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
     } finally {
       if (mounted) {
@@ -100,15 +121,16 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'دَرب الإدارة',
+                  'دَرب الإدارة والتجار',
                   style: TextStyle(
-                    fontSize: 30,
+                    fontSize: 28,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('تسجيل دخول المدير'),
+                const Text('تسجيل الدخول'),
                 const SizedBox(height: 30),
+
                 TextField(
                   controller: emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -118,7 +140,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                     prefixIcon: Icon(Icons.email),
                   ),
                 ),
+
                 const SizedBox(height: 16),
+
                 TextField(
                   controller: passwordController,
                   obscureText: obscurePassword,
@@ -140,7 +164,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                     ),
                   ),
                 ),
+
                 const SizedBox(height: 20),
+
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -151,6 +177,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                         : const Text('دخول'),
                   ),
                 ),
+
                 if (errorMessage.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Text(
