@@ -1,3 +1,4 @@
+
 name: darb-admin-apk
 
 on:
@@ -80,6 +81,9 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Show Supabase Version
+        run: grep -A 8 '^  supabase_flutter:' pubspec.lock
 
       - name: Build APK
         run: flutter build apk --release
