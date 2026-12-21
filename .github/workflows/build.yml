@@ -46,7 +46,36 @@ jobs:
               )
 
           path.write_text(content)
-          print("Internet permission checked.")
+          PY
+
+      - name: Add Admin Deep Link
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          content = path.read_text()
+
+          intent = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data
+                          android:scheme="com.darb.admin"
+                          android:host="auth-callback" />
+                  </intent-filter>
+          """
+
+          if 'android:scheme="com.darb.admin"' not in content:
+              content = content.replace(
+                  '</activity>',
+                  intent + '\\n        </activity>',
+                  1
+              )
+
+          path.write_text(content)
+          print("Admin deep link added.")
           PY
 
       - name: Get dependencies
@@ -60,4 +89,3 @@ jobs:
         with:
           name: darb-admin-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
