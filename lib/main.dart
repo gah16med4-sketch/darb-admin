@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/admin_login_screen.dart';
@@ -8,6 +9,9 @@ Future<void> main() async {
   await Supabase.initialize(
     url: 'https://mahguiafcsmrqtsxrdwl.supabase.co',
     anonKey: 'sb_publishable_LHlfSznZ_ROZ0fxx1F0-Zg_OBXbh5DU',
+    authOptions: const FlutterAuthClientOptions(
+      acceptImplicitTokens: true,
+    ),
   );
 
   runApp(const DarbAdminApp());
