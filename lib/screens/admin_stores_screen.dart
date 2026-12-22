@@ -6,8 +6,7 @@ class AdminStoresScreen extends StatefulWidget {
   const AdminStoresScreen({super.key});
 
   @override
-  State<AdminStoresScreen> createState() =>
-      _AdminStoresScreenState();
+  State<AdminStoresScreen> createState() => _AdminStoresScreenState();
 }
 
 class _AdminStoresScreenState extends State<AdminStoresScreen> {
@@ -126,7 +125,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     });
 
     try {
-      // أولاً: إضافة المتجر
       final storeResult = await supabase.rpc(
         'admin_add_store',
         params: {
@@ -139,7 +137,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       final storeId = (storeResult as num).toInt();
 
-      // ثانياً: إرسال دعوة التاجر من خلال rapid-function
       final response = await supabase.functions.invoke(
         'rapid-function',
         body: {
@@ -152,18 +149,15 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       if (response.status < 200 ||
           response.status >= 300) {
-        throw Exception(
-          'فشل إرسال دعوة التاجر: ${response.data}',
-        );
+        throw Exception('فشل إرسال دعوة التاجر: ${response.data}');
       }
 
-      final responseData = response.data;
+      final data = response.data;
 
-      if (responseData is! Map ||
-          responseData['success'] != true) {
+      if (data is! Map || data['success'] != true) {
         throw Exception(
-          responseData is Map
-              ? responseData['error'] ?? 'لم يتم تأكيد إنشاء حساب التاجر'
+          data is Map
+              ? data['error'] ?? 'لم يتم تأكيد إنشاء حساب التاجر'
               : 'استجابة غير صحيحة من الخادم',
         );
       }
@@ -185,9 +179,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         storesFuture = loadStores();
       });
 
-      showMessage(
-        'تم إنشاء المتجر وإرسال دعوة التاجر إلى بريده الإلكتروني',
-      );
+      showMessage('تم إنشاء المتجر وإرسال دعوة التاجر');
     } catch (e) {
       if (!mounted) return;
 
@@ -196,11 +188,246 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         storesFuture = loadStores();
       });
 
-      showMessage(
-        'تعذرت إكمال العملية: $e\n'
-        'قد يكون المتجر قد أُضيف بالفعل. تحقق منه قبل إعادة المحاولة.',
-      );
+      showMessage('تعذرت إكمال العملية: $e');
     }
+  }
+
+  // ربط تاجر بمتجر موجود
+  Future<void> linkMerchant(
+    BuildContext dialogContext,
+    int storeId,
+    void Function(void Function()) setDialogState,
+  ) async {
+    final merchantName = merchantNameController.text.trim();
+    final merchantPhone = merchantPhoneController.text.trim();
+    final merchantEmail =
+        merchantEmailController.text.trim().toLowerCase();
+
+    if (merchantName.isEmpty ||
+        merchantPhone.isEmpty ||
+        merchantEmail.isEmpty) {
+      showMessage('يرجى إدخال بيانات التاجر كاملة');
+      return;
+    }
+
+    if (!merchantEmail.contains('@') ||
+        !merchantEmail.contains('.')) {
+      showMessage('البريد الإلكتروني غير صحيح');
+      return;
+    }
+
+    setDialogState(() {
+      saving = true;
+    });
+
+    try {
+      final response = await supabase.functions.invoke(
+        'rapid-function',
+        body: {
+          'full_name': merchantName,
+          'phone': merchantPhone,
+          'email': merchantEmail,
+          'store_id': storeId,
+        },
+      );
+
+      if (response.status < 200 ||
+          response.status >= 300) {
+        throw Exception('فشل إرسال الدعوة: ${response.data}');
+      }
+
+      final data = response.data;
+
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? data['error'] ?? 'لم يتم تأكيد ربط التاجر'
+              : 'استجابة غير صحيحة من الخادم',
+        );
+      }
+
+      if (!mounted) return;
+
+      Navigator.pop(dialogContext);
+
+      merchantNameController.clear();
+      merchantPhoneController.clear();
+      merchantEmailController.clear();
+
+      setState(() {
+        saving = false;
+      });
+
+      showMessage('تم ربط التاجر وإرسال دعوة البريد الإلكتروني');
+    } catch (e) {
+      setDialogState(() {
+        saving = false;
+      });
+
+      showMessage('تعذر ربط التاجر: $e');
+    }
+  }
+
+  void openLinkMerchantDialog(
+    List<Map<String, dynamic>> stores,
+  ) {
+    final activeStores = stores
+        .where((store) => store['is_active'] == true)
+        .toList();
+
+    if (activeStores.isEmpty) {
+      showMessage('لا توجد متاجر نشطة لربط تاجر بها');
+      return;
+    }
+
+    int selectedStoreId =
+        (activeStores.first['id'] as num).toInt();
+
+    merchantNameController.clear();
+    merchantPhoneController.clear();
+    merchantEmailController.clear();
+
+    saving = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final selectedStore = activeStores.firstWhere(
+              (store) =>
+                  (store['id'] as num).toInt() == selectedStoreId,
+            );
+
+            return AlertDialog(
+              title: const Text('ربط تاجر بمتجر موجود'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      value: selectedStoreId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'اختر المتجر',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.store),
+                      ),
+                      items: activeStores.map((store) {
+                        final id = (store['id'] as num).toInt();
+
+                        return DropdownMenuItem<int>(
+                          value: id,
+                          child: Text(
+                            '${store['name']} - رقم $id',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                              if (value == null) return;
+                              setDialogState(() {
+                                selectedStoreId = value;
+                              });
+                            },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    Text(
+                      'المتجر المختار: ${selectedStore['name']}',
+                      style: const TextStyle(
+                        color: Colors.orange,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    const Divider(height: 28),
+
+                    TextField(
+                      controller: merchantNameController,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم التاجر',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.person),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    TextField(
+                      controller: merchantEmailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'البريد الإلكتروني للتاجر',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.email),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    TextField(
+                      controller: merchantPhoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'رقم هاتف التاجر',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.phone),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    const Text(
+                      'ستصل دعوة إلى بريد التاجر ليحدد كلمة مروره بنفسه.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('إلغاء'),
+                ),
+
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: saving
+                      ? null
+                      : () => linkMerchant(
+                            dialogContext,
+                            selectedStoreId,
+                            setDialogState,
+                          ),
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('ربط التاجر وإرسال الدعوة'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   void openAddStoreDialog() {
@@ -389,6 +616,21 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         title: const Text('إدارة المتاجر'),
         backgroundColor: Colors.orange,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'ربط تاجر بمتجر موجود',
+            icon: const Icon(Icons.person_add),
+            onPressed: () async {
+              try {
+                final stores = await loadStores();
+                if (!mounted) return;
+                openLinkMerchantDialog(stores);
+              } catch (e) {
+                showMessage('تعذر تحميل المتاجر: $e');
+              }
+            },
+          ),
+        ],
       ),
 
       floatingActionButton: FloatingActionButton.extended(
@@ -421,50 +663,4 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
             return const Center(
               child: Text('لا توجد متاجر حالياً'),
             );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: stores.length,
-            itemBuilder: (context, index) {
-              final store = stores[index];
-
-              final id = (store['id'] as num).toInt();
-              final active = store['is_active'] == true;
-
-              return Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Colors.orange,
-                    child: Icon(
-                      Icons.store,
-                      color: Colors.white,
-                    ),
-                  ),
-
-                  title: Text(store['name'] ?? ''),
-
-                  subtitle: Text(
-                    '${store['category'] ?? ''}\n'
-                    'رقم المتجر: $id\n'
-                    'رسوم التوصيل: ${store['delivery_fee'] ?? 0}',
-                  ),
-
-                  isThreeLine: true,
-
-                  trailing: Switch(
-                    value: active,
-                    activeThumbColor: Colors.orange,
-                    onChanged: (_) {
-                      toggleStore(id, active);
-                    },
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
+  
