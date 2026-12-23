@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,7 +5,8 @@ class AdminStoresScreen extends StatefulWidget {
   const AdminStoresScreen({super.key});
 
   @override
-  State<AdminStoresScreen> createState() => _AdminStoresScreenState();
+  State<AdminStoresScreen> createState() =>
+      _AdminStoresScreenState();
 }
 
 class _AdminStoresScreenState extends State<AdminStoresScreen> {
@@ -42,6 +42,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     super.dispose();
   }
 
+  // تحميل المتاجر
   Future<List<Map<String, dynamic>>> loadStores() async {
     final result = await supabase
         .from('stores')
@@ -65,6 +66,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     );
   }
 
+  // تفعيل أو إيقاف متجر
   Future<void> toggleStore(
     int storeId,
     bool currentStatus,
@@ -87,15 +89,64 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
-  Future<void> addStore(BuildContext dialogContext) async {
-    final name = nameController.text.trim();
-    final category = categoryController.text.trim();
-    final fee = double.tryParse(feeController.text.trim());
-
+  // التحقق من بيانات التاجر
+  String? validateMerchantData() {
     final merchantName = merchantNameController.text.trim();
     final merchantPhone = merchantPhoneController.text.trim();
     final merchantEmail =
         merchantEmailController.text.trim().toLowerCase();
+
+    if (merchantName.isEmpty ||
+        merchantPhone.isEmpty ||
+        merchantEmail.isEmpty) {
+      return 'يرجى إدخال بيانات التاجر كاملة';
+    }
+
+    if (!merchantEmail.contains('@') ||
+        !merchantEmail.contains('.')) {
+      return 'البريد الإلكتروني غير صحيح';
+    }
+
+    return null;
+  }
+
+  // إرسال دعوة التاجر وربطه بالمتجر
+  Future<void> sendMerchantInvitation(int storeId) async {
+    final merchantName = merchantNameController.text.trim();
+    final merchantPhone = merchantPhoneController.text.trim();
+    final merchantEmail =
+        merchantEmailController.text.trim().toLowerCase();
+
+    final response = await supabase.functions.invoke(
+      'rapid-function',
+      body: {
+        'full_name': merchantName,
+        'phone': merchantPhone,
+        'email': merchantEmail,
+        'store_id': storeId,
+      },
+    );
+
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception('فشل إرسال الدعوة: ${response.data}');
+    }
+
+    final data = response.data;
+
+    if (data is! Map || data['success'] != true) {
+      throw Exception(
+        data is Map
+            ? data['error'] ?? 'لم يتم تأكيد ربط التاجر'
+            : 'استجابة غير صحيحة من الخادم',
+      );
+    }
+  }
+
+  // إضافة متجر جديد مع تاجر
+  Future<void> addStore(BuildContext dialogContext) async {
+    final name = nameController.text.trim();
+    final category = categoryController.text.trim();
+    final fee = double.tryParse(feeController.text.trim());
 
     if (name.isEmpty || category.isEmpty) {
       showMessage('يرجى إدخال اسم المتجر والتصنيف');
@@ -107,16 +158,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       return;
     }
 
-    if (merchantName.isEmpty ||
-        merchantPhone.isEmpty ||
-        merchantEmail.isEmpty) {
-      showMessage('يرجى إدخال بيانات التاجر كاملة');
-      return;
-    }
+    final validationError = validateMerchantData();
 
-    if (!merchantEmail.contains('@') ||
-        !merchantEmail.contains('.')) {
-      showMessage('البريد الإلكتروني غير صحيح');
+    if (validationError != null) {
+      showMessage(validationError);
       return;
     }
 
@@ -125,6 +170,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     });
 
     try {
+      // إضافة المتجر
       final storeResult = await supabase.rpc(
         'admin_add_store',
         params: {
@@ -137,30 +183,8 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       final storeId = (storeResult as num).toInt();
 
-      final response = await supabase.functions.invoke(
-        'rapid-function',
-        body: {
-          'full_name': merchantName,
-          'phone': merchantPhone,
-          'email': merchantEmail,
-          'store_id': storeId,
-        },
-      );
-
-      if (response.status < 200 ||
-          response.status >= 300) {
-        throw Exception('فشل إرسال دعوة التاجر: ${response.data}');
-      }
-
-      final data = response.data;
-
-      if (data is! Map || data['success'] != true) {
-        throw Exception(
-          data is Map
-              ? data['error'] ?? 'لم يتم تأكيد إنشاء حساب التاجر'
-              : 'استجابة غير صحيحة من الخادم',
-        );
-      }
+      // إرسال دعوة التاجر
+      await sendMerchantInvitation(storeId);
 
       if (!mounted) return;
 
@@ -179,7 +203,9 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         storesFuture = loadStores();
       });
 
-      showMessage('تم إنشاء المتجر وإرسال دعوة التاجر');
+      showMessage(
+        'تم إنشاء المتجر وإرسال دعوة التاجر إلى بريده الإلكتروني',
+      );
     } catch (e) {
       if (!mounted) return;
 
@@ -198,21 +224,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     int storeId,
     void Function(void Function()) setDialogState,
   ) async {
-    final merchantName = merchantNameController.text.trim();
-    final merchantPhone = merchantPhoneController.text.trim();
-    final merchantEmail =
-        merchantEmailController.text.trim().toLowerCase();
+    final validationError = validateMerchantData();
 
-    if (merchantName.isEmpty ||
-        merchantPhone.isEmpty ||
-        merchantEmail.isEmpty) {
-      showMessage('يرجى إدخال بيانات التاجر كاملة');
-      return;
-    }
-
-    if (!merchantEmail.contains('@') ||
-        !merchantEmail.contains('.')) {
-      showMessage('البريد الإلكتروني غير صحيح');
+    if (validationError != null) {
+      showMessage(validationError);
       return;
     }
 
@@ -221,30 +236,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     });
 
     try {
-      final response = await supabase.functions.invoke(
-        'rapid-function',
-        body: {
-          'full_name': merchantName,
-          'phone': merchantPhone,
-          'email': merchantEmail,
-          'store_id': storeId,
-        },
-      );
-
-      if (response.status < 200 ||
-          response.status >= 300) {
-        throw Exception('فشل إرسال الدعوة: ${response.data}');
-      }
-
-      final data = response.data;
-
-      if (data is! Map || data['success'] != true) {
-        throw Exception(
-          data is Map
-              ? data['error'] ?? 'لم يتم تأكيد ربط التاجر'
-              : 'استجابة غير صحيحة من الخادم',
-        );
-      }
+      await sendMerchantInvitation(storeId);
 
       if (!mounted) return;
 
@@ -258,7 +250,9 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         saving = false;
       });
 
-      showMessage('تم ربط التاجر وإرسال دعوة البريد الإلكتروني');
+      showMessage(
+        'تم ربط التاجر وإرسال دعوة البريد الإلكتروني',
+      );
     } catch (e) {
       setDialogState(() {
         saving = false;
@@ -268,6 +262,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
+  // نافذة ربط تاجر بمتجر موجود
   void openLinkMerchantDialog(
     List<Map<String, dynamic>> stores,
   ) {
@@ -314,7 +309,8 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.store),
                       ),
                       items: activeStores.map((store) {
-                        final id = (store['id'] as num).toInt();
+                        final id =
+                            (store['id'] as num).toInt();
 
                         return DropdownMenuItem<int>(
                           value: id,
@@ -328,6 +324,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                           ? null
                           : (value) {
                               if (value == null) return;
+
                               setDialogState(() {
                                 selectedStoreId = value;
                               });
@@ -430,6 +427,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     );
   }
 
+  // نافذة إضافة متجر جديد
   void openAddStoreDialog() {
     nameController.clear();
     categoryController.clear();
@@ -440,6 +438,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     merchantEmailController.clear();
 
     newStoreActive = true;
+    saving = false;
 
     showDialog(
       context: context,
@@ -462,6 +461,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 10),
 
                     TextField(
@@ -609,6 +609,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     );
   }
 
+  // واجهة الشاشة الرئيسية
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -623,7 +624,9 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
             onPressed: () async {
               try {
                 final stores = await loadStores();
+
                 if (!mounted) return;
+
                 openLinkMerchantDialog(stores);
               } catch (e) {
                 showMessage('تعذر تحميل المتاجر: $e');
@@ -663,4 +666,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
             return const Center(
               child: Text('لا توجد متاجر حالياً'),
             );
-  
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: stores.length,
+            itemBuilder: (context, index) {
+              final
