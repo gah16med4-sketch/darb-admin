@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -23,7 +24,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
   final merchantEmailController = TextEditingController();
 
   bool newStoreActive = true;
-  bool saving = false;
 
   @override
   void initState() {
@@ -53,6 +53,8 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
   }
 
   void refreshStores() {
+    if (!mounted) return;
+
     setState(() {
       storesFuture = loadStores();
     });
@@ -79,8 +81,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
           'new_status': !currentStatus,
         },
       );
-
-      if (!mounted) return;
 
       refreshStores();
       showMessage('تم تحديث حالة المتجر');
@@ -127,11 +127,11 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       },
     );
 
-    if (response.status < 200 || response.status >= 300) {
-      throw Exception('فشل إرسال الدعوة: ${response.data}');
-    }
-
     final data = response.data;
+
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception('فشل إرسال الدعوة: $data');
+    }
 
     if (data is! Map || data['success'] != true) {
       throw Exception(
@@ -143,7 +143,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
   }
 
   // إضافة متجر جديد مع تاجر
-  Future<void> addStore(BuildContext dialogContext) async {
+  Future<void> addStore(
+    BuildContext dialogContext,
+    void Function(void Function()) setDialogState,
+  ) async {
     final name = nameController.text.trim();
     final category = categoryController.text.trim();
     final fee = double.tryParse(feeController.text.trim());
@@ -165,12 +168,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       return;
     }
 
-    setState(() {
-      saving = true;
-    });
+    setDialogState(() {});
 
     try {
-      // إضافة المتجر
+      // إنشاء المتجر
       final storeResult = await supabase.rpc(
         'admin_add_store',
         params: {
@@ -180,6 +181,10 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
           'p_is_active': newStoreActive,
         },
       );
+
+      if (storeResult == null) {
+        throw Exception('لم يتم إرجاع رقم المتجر الجديد');
+      }
 
       final storeId = (storeResult as num).toInt();
 
@@ -198,7 +203,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       merchantEmailController.clear();
 
       setState(() {
-        saving = false;
         newStoreActive = true;
         storesFuture = loadStores();
       });
@@ -207,14 +211,11 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         'تم إنشاء المتجر وإرسال دعوة التاجر إلى بريده الإلكتروني',
       );
     } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        saving = false;
-        storesFuture = loadStores();
-      });
-
-      showMessage('تعذرت إكمال العملية: $e');
+      if (mounted) {
+        setDialogState(() {});
+        refreshStores();
+        showMessage('تعذرت إكمال العملية: $e');
+      }
     }
   }
 
@@ -231,9 +232,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       return;
     }
 
-    setDialogState(() {
-      saving = true;
-    });
+    setDialogState(() {});
 
     try {
       await sendMerchantInvitation(storeId);
@@ -246,19 +245,14 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       merchantPhoneController.clear();
       merchantEmailController.clear();
 
-      setState(() {
-        saving = false;
-      });
-
       showMessage(
         'تم ربط التاجر وإرسال دعوة البريد الإلكتروني',
       );
     } catch (e) {
-      setDialogState(() {
-        saving = false;
-      });
-
-      showMessage('تعذر ربط التاجر: $e');
+      if (mounted) {
+        setDialogState(() {});
+        showMessage('تعذر ربط التاجر: $e');
+      }
     }
   }
 
@@ -282,7 +276,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     merchantPhoneController.clear();
     merchantEmailController.clear();
 
-    saving = false;
+    bool dialogSaving = false;
 
     showDialog(
       context: context,
@@ -309,8 +303,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.store),
                       ),
                       items: activeStores.map((store) {
-                        final id =
-                            (store['id'] as num).toInt();
+                        final id = (store['id'] as num).toInt();
 
                         return DropdownMenuItem<int>(
                           value: id,
@@ -320,7 +313,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                           ),
                         );
                       }).toList(),
-                      onChanged: saving
+                      onChanged: dialogSaving
                           ? null
                           : (value) {
                               if (value == null) return;
@@ -390,7 +383,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: saving
+                  onPressed: dialogSaving
                       ? null
                       : () => Navigator.pop(dialogContext),
                   child: const Text('إلغاء'),
@@ -401,14 +394,30 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                     backgroundColor: Colors.orange,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: saving
+                  onPressed: dialogSaving
                       ? null
-                      : () => linkMerchant(
+                      : () async {
+                          setDialogState(() {
+                            dialogSaving = true;
+                          });
+
+                          await linkMerchant(
                             dialogContext,
                             selectedStoreId,
-                            setDialogState,
-                          ),
-                  child: saving
+                            (callback) {
+                              if (dialogContext.mounted) {
+                                setDialogState(callback);
+                              }
+                            },
+                          );
+
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              dialogSaving = false;
+                            });
+                          }
+                        },
+                  child: dialogSaving
                       ? const SizedBox(
                           width: 20,
                           height: 20,
@@ -438,7 +447,8 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     merchantEmailController.clear();
 
     newStoreActive = true;
-    saving = false;
+
+    bool dialogSaving = false;
 
     showDialog(
       context: context,
@@ -576,7 +586,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: saving
+                  onPressed: dialogSaving
                       ? null
                       : () => Navigator.pop(dialogContext),
                   child: const Text('إلغاء'),
@@ -587,112 +597,54 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                     backgroundColor: Colors.orange,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: saving
+                  onPressed: dialogSaving
                       ? null
-                      : () => addStore(dialogContext),
-                  child: saving
+                      : () async {
+                          final error = validateMerchantData();
+
+                          if (nameController.text.trim().isEmpty ||
+                              categoryController.text.trim().isEmpty) {
+                            showMessage(
+                              'يرجى إدخال اسم المتجر والتصنيف',
+                            );
+                            return;
+                          }
+
+                          final fee = double.tryParse(
+                            feeController.text.trim(),
+                          );
+
+                          if (fee == null || fee < 0) {
+                            showMessage(
+                              'يرجى إدخال رسوم توصيل صحيحة',
+                            );
+                            return;
+                          }
+
+                          if (error != null) {
+                            showMessage(error);
+                            return;
+                          }
+
+                          setDialogState(() {
+                            dialogSaving = true;
+                          });
+
+                          await addStore(
+                            dialogContext,
+                            (callback) {
+                              if (dialogContext.mounted) {
+                                setDialogState(callback);
+                              }
+                            },
+                          );
+
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              dialogSaving = false;
+                            });
+                          }
+                        },
+                  child: dialogSaving
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('حفظ المتجر والتاجر'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // واجهة الشاشة الرئيسية
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('إدارة المتاجر'),
-        backgroundColor: Colors.orange,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'ربط تاجر بمتجر موجود',
-            icon: const Icon(Icons.person_add),
-            onPressed: () async {
-              try {
-                final stores = await loadStores();
-
-                if (!mounted) return;
-
-                openLinkMerchantDialog(stores);
-              } catch (e) {
-                showMessage('تعذر تحميل المتاجر: $e');
-              }
-            },
-          ),
-        ],
-      ),
-
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: openAddStoreDialog,
-        backgroundColor: Colors.orange,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('إضافة متجر'),
-      ),
-
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: storesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text('تعذر تحميل المتاجر'),
-            );
-          }
-              final store = stores[index];
-              final id = (store['id'] as num).toInt();
-              final active = store['is_active'] == true;
-
-              return Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Colors.orange,
-                    child: Icon(
-                      Icons.store,
-                      color: Colors.white,
-                    ),
-                  ),
-                  title: Text(store['name'] ?? ''),
-                  subtitle: Text(
-                    '${store['category'] ?? ''}\n'
-                    'رقم المتجر: $id\n'
-                    'رسوم التوصيل: ${store['delivery_fee'] ?? 0}',
-                  ),
-                  isThreeLine: true,
-                  trailing: Switch(
-                    value: active,
-                    activeThumbColor: Colors.orange,
-                    onChanged: (_) {
-                      toggleStore(id, active);
-                    },
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-          
+                          w
