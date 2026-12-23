@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -42,7 +41,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     super.dispose();
   }
 
-  // تحميل المتاجر
   Future<List<Map<String, dynamic>>> loadStores() async {
     final result = await supabase
         .from('stores')
@@ -54,7 +52,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
   void refreshStores() {
     if (!mounted) return;
-
     setState(() {
       storesFuture = loadStores();
     });
@@ -68,7 +65,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     );
   }
 
-  // تفعيل أو إيقاف متجر
   Future<void> toggleStore(
     int storeId,
     bool currentStatus,
@@ -89,7 +85,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
-  // التحقق من بيانات التاجر
   String? validateMerchantData() {
     final merchantName = merchantNameController.text.trim();
     final merchantPhone = merchantPhoneController.text.trim();
@@ -110,19 +105,13 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     return null;
   }
 
-  // إرسال دعوة التاجر وربطه بالمتجر
   Future<void> sendMerchantInvitation(int storeId) async {
-    final merchantName = merchantNameController.text.trim();
-    final merchantPhone = merchantPhoneController.text.trim();
-    final merchantEmail =
-        merchantEmailController.text.trim().toLowerCase();
-
     final response = await supabase.functions.invoke(
       'rapid-function',
       body: {
-        'full_name': merchantName,
-        'phone': merchantPhone,
-        'email': merchantEmail,
+        'full_name': merchantNameController.text.trim(),
+        'phone': merchantPhoneController.text.trim(),
+        'email': merchantEmailController.text.trim().toLowerCase(),
         'store_id': storeId,
       },
     );
@@ -142,7 +131,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
-  // إضافة متجر جديد مع تاجر
   Future<void> addStore(
     BuildContext dialogContext,
     void Function(void Function()) setDialogState,
@@ -161,17 +149,15 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       return;
     }
 
-    final validationError = validateMerchantData();
-
-    if (validationError != null) {
-      showMessage(validationError);
+    final error = validateMerchantData();
+    if (error != null) {
+      showMessage(error);
       return;
     }
 
     setDialogState(() {});
 
     try {
-      // إنشاء المتجر
       final storeResult = await supabase.rpc(
         'admin_add_store',
         params: {
@@ -188,7 +174,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
       final storeId = (storeResult as num).toInt();
 
-      // إرسال دعوة التاجر
       await sendMerchantInvitation(storeId);
 
       if (!mounted) return;
@@ -207,9 +192,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
         storesFuture = loadStores();
       });
 
-      showMessage(
-        'تم إنشاء المتجر وإرسال دعوة التاجر إلى بريده الإلكتروني',
-      );
+      showMessage('تم إنشاء المتجر وإرسال دعوة التاجر');
     } catch (e) {
       if (mounted) {
         setDialogState(() {});
@@ -219,20 +202,17 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     }
   }
 
-  // ربط تاجر بمتجر موجود
   Future<void> linkMerchant(
     BuildContext dialogContext,
     int storeId,
     void Function(void Function()) setDialogState,
   ) async {
-    final validationError = validateMerchantData();
+    final error = validateMerchantData();
 
-    if (validationError != null) {
-      showMessage(validationError);
+    if (error != null) {
+      showMessage(error);
       return;
     }
-
-    setDialogState(() {});
 
     try {
       await sendMerchantInvitation(storeId);
@@ -245,18 +225,12 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       merchantPhoneController.clear();
       merchantEmailController.clear();
 
-      showMessage(
-        'تم ربط التاجر وإرسال دعوة البريد الإلكتروني',
-      );
+      showMessage('تم ربط التاجر وإرسال الدعوة');
     } catch (e) {
-      if (mounted) {
-        setDialogState(() {});
-        showMessage('تعذر ربط التاجر: $e');
-      }
+      showMessage('تعذر ربط التاجر: $e');
     }
   }
 
-  // نافذة ربط تاجر بمتجر موجود
   void openLinkMerchantDialog(
     List<Map<String, dynamic>> stores,
   ) {
@@ -317,15 +291,12 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                           ? null
                           : (value) {
                               if (value == null) return;
-
                               setDialogState(() {
                                 selectedStoreId = value;
                               });
                             },
                     ),
-
                     const SizedBox(height: 12),
-
                     Text(
                       'المتجر المختار: ${selectedStore['name']}',
                       style: const TextStyle(
@@ -333,9 +304,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-
                     const Divider(height: 28),
-
                     TextField(
                       controller: merchantNameController,
                       decoration: const InputDecoration(
@@ -344,9 +313,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.person),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: merchantEmailController,
                       keyboardType: TextInputType.emailAddress,
@@ -356,9 +323,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.email),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: merchantPhoneController,
                       keyboardType: TextInputType.phone,
@@ -368,9 +333,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.phone),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     const Text(
                       'ستصل دعوة إلى بريد التاجر ليحدد كلمة مروره بنفسه.',
                       style: TextStyle(
@@ -388,12 +351,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                       : () => Navigator.pop(dialogContext),
                   child: const Text('إلغاء'),
                 ),
-
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange,
-                    foregroundColor: Colors.white,
-                  ),
                   onPressed: dialogSaving
                       ? null
                       : () async {
@@ -404,11 +362,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                           await linkMerchant(
                             dialogContext,
                             selectedStoreId,
-                            (callback) {
-                              if (dialogContext.mounted) {
-                                setDialogState(callback);
-                              }
-                            },
+                            setDialogState,
                           );
 
                           if (dialogContext.mounted) {
@@ -435,7 +389,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       },
     );
   }
-
   // نافذة إضافة متجر جديد
   void openAddStoreDialog() {
     nameController.clear();
@@ -471,9 +424,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 10),
-
                     TextField(
                       controller: nameController,
                       decoration: const InputDecoration(
@@ -482,9 +433,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.store),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: categoryController,
                       decoration: const InputDecoration(
@@ -494,9 +443,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.category),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: feeController,
                       keyboardType:
@@ -509,9 +456,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.delivery_dining),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('تفعيل المتجر'),
@@ -523,9 +468,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         });
                       },
                     ),
-
                     const Divider(height: 28),
-
                     const Align(
                       alignment: Alignment.centerRight,
                       child: Text(
@@ -536,9 +479,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: merchantNameController,
                       decoration: const InputDecoration(
@@ -547,9 +488,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.person),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: merchantEmailController,
                       keyboardType: TextInputType.emailAddress,
@@ -559,9 +498,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.email),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     TextField(
                       controller: merchantPhoneController,
                       keyboardType: TextInputType.phone,
@@ -571,9 +508,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         prefixIcon: Icon(Icons.phone),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     const Text(
                       'ستصل دعوة إلى بريد التاجر ليحدد كلمة مروره بنفسه.',
                       style: TextStyle(
@@ -591,7 +526,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                       : () => Navigator.pop(dialogContext),
                   child: const Text('إلغاء'),
                 ),
-
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.orange,
@@ -632,11 +566,7 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
 
                           await addStore(
                             dialogContext,
-                            (callback) {
-                              if (dialogContext.mounted) {
-                                setDialogState(callback);
-                              }
-                            },
+                            setDialogState,
                           );
 
                           if (dialogContext.mounted) {
@@ -647,4 +577,119 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         },
                   child: dialogSaving
                       ? const SizedBox(
-                          w
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('حفظ المتجر والتاجر'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // واجهة الشاشة الرئيسية
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('إدارة المتاجر'),
+        backgroundColor: Colors.orange,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'ربط تاجر بمتجر موجود',
+            icon: const Icon(Icons.person_add),
+            onPressed: () async {
+              try {
+                final stores = await loadStores();
+
+                if (!mounted) return;
+
+                openLinkMerchantDialog(stores);
+              } catch (e) {
+                showMessage('تعذر تحميل المتاجر: $e');
+              }
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: openAddStoreDialog,
+        backgroundColor: Colors.orange,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('إضافة متجر'),
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: storesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('تعذر تحميل المتاجر'),
+            );
+          }
+
+          final stores = snapshot.data ?? [];
+
+          if (stores.isEmpty) {
+            return const Center(
+              child: Text('لا توجد متاجر حالياً'),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: stores.length,
+            itemBuilder: (context, index) {
+              final store = stores[index];
+              final id = (store['id'] as num).toInt();
+              final active = store['is_active'] == true;
+
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Colors.orange,
+                    child: Icon(
+                      Icons.store,
+                      color: Colors.white,
+                    ),
+                  ),
+                  title: Text(
+                    store['name']?.toString() ?? '',
+                  ),
+                  subtitle: Text(
+                    '${store['category'] ?? ''}\n'
+                    'رقم المتجر: $id\n'
+                    'رسوم التوصيل: ${store['delivery_fee'] ?? 0}',
+                  ),
+                  isThreeLine: true,
+                  trailing: Switch(
+                    value: active,
+                    activeThumbColor: Colors.orange,
+                    onChanged: (_) {
+                      toggleStore(id, active);
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
