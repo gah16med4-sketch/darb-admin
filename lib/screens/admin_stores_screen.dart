@@ -659,17 +659,40 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
               child: Text('تعذر تحميل المتاجر'),
             );
           }
+              final store = stores[index];
+              final id = (store['id'] as num).toInt();
+              final active = store['is_active'] == true;
 
-          final stores = snapshot.data ?? [];
-
-          if (stores.isEmpty) {
-            return const Center(
-              child: Text('لا توجد متاجر حالياً'),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: stores.length,
-            itemBuilder: (context, index) {
-              final
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Colors.orange,
+                    child: Icon(
+                      Icons.store,
+                      color: Colors.white,
+                    ),
+                  ),
+                  title: Text(store['name'] ?? ''),
+                  subtitle: Text(
+                    '${store['category'] ?? ''}\n'
+                    'رقم المتجر: $id\n'
+                    'رسوم التوصيل: ${store['delivery_fee'] ?? 0}',
+                  ),
+                  isThreeLine: true,
+                  trailing: Switch(
+                    value: active,
+                    activeThumbColor: Colors.orange,
+                    onChanged: (_) {
+                      toggleStore(id, active);
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+          
