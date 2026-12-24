@@ -23,6 +23,8 @@ class _DarbAdminAppState extends State<DarbAdminApp> {
   StreamSubscription<Uri>? subscription;
 
   bool passwordRecovery = false;
+  bool handlingLink = false;
+  final Set<String> handledLinks = {};
 
   @override
   void initState() {
@@ -30,15 +32,25 @@ class _DarbAdminAppState extends State<DarbAdminApp> {
     listenToLinks();
   }
 
-  void listenToLinks() {
+  Future<void> listenToLinks() async {
     subscription = appLinks.uriLinkStream.listen(
-      (uri) async {
-        await handleLink(uri);
+      (uri) {
+        handleLink(uri);
       },
       onError: (error) {
         debugPrint('Deep link error: $error');
       },
     );
+
+    try {
+      final initialUri = await appLinks.getInitialLink();
+
+      if (initialUri != null) {
+        await handleLink(initialUri);
+      }
+    } catch (e) {
+      debugPrint('Initial link error: $e');
+    }
   }
 
   Future<void> handleLink(Uri uri) async {
@@ -47,49 +59,71 @@ class _DarbAdminAppState extends State<DarbAdminApp> {
       return;
     }
 
-    final fragment = Uri.splitQueryString(
-      uri.fragment,
-    );
-
-    final error = fragment['error_description'] ??
-        uri.queryParameters['error_description'];
-
-    if (error != null) {
-      debugPrint('Authentication error: $error');
+    if (handlingLink || handledLinks.contains(uri.toString())) {
       return;
     }
 
-    final accessToken = fragment['access_token'];
-    final refreshToken = fragment['refresh_token'];
+    handlingLink = true;
+    handledLinks.add(uri.toString());
 
-    if (accessToken != null && refreshToken != null) {
-      try {
-        await Supabase.instance.client.auth.setSession(
-          refreshToken,
-        );
-      } catch (e) {
-        debugPrint('Session error: $e');
+    try {
+      Map<String, String> fragment = {};
+
+      if (uri.fragment.isNotEmpty) {
+        fragment = Uri.splitQueryString(uri.fragment);
+      }
+
+      final type = uri.queryParameters['type'] ??
+          fragment['type'];
+
+      final error = uri.queryParameters['error_description'] ??
+          fragment['error_description'];
+
+      if (error != null) {
+        debugPrint('Authentication error: $error');
         return;
       }
-    }
 
-    final event = fragment['type'] ??
-        uri.queryParameters['type'];
+      final hasCode =
+          uri.queryParameters.containsKey('code');
 
-    if (event == 'recovery' ||
-        uri.queryParameters['type'] == 'recovery') {
-      if (!mounted) return;
+      final hasTokens =
+          fragment.containsKey('access_token') &&
+          fragment.containsKey('refresh_token');
 
-      setState(() {
-        passwordRecovery = true;
-      });
+      if (!hasCode && !hasTokens) {
+        debugPrint('No authentication code or tokens found.');
+        return;
+      }
 
-      navigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const SetPasswordScreen(),
-        ),
-        (route) => false,
-      );
+      final response = await Supabase.instance.client.auth
+          .getSessionFromUrl(uri);
+
+      if (response.session == null) {
+        debugPrint('No session received.');
+        return;
+      }
+
+      if (type == 'recovery') {
+        if (!mounted) return;
+
+        setState(() {
+          passwordRecovery = true;
+        });
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          navigatorKey.currentState?.pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => const SetPasswordScreen(),
+            ),
+            (route) => false,
+          );
+        });
+      }
+    } catch (e) {
+      debugPrint('Recovery link error: $e');
+    } finally {
+      handlingLink = false;
     }
   }
 
@@ -126,6 +160,7 @@ Future<void> main() async {
     anonKey: 'sb_publishable_LHlfSznZ_ROZ0fxx1F0-Zg_OBXbh5DU',
     authOptions: const FlutterAuthClientOptions(
       detectSessionInUri: false,
+      acceptImplicitTokens: true,
     ),
   );
 
