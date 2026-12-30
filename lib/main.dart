@@ -138,7 +138,7 @@ Future<void> main() async {
 
   await Supabase.initialize(
     url: 'https://mahguiafcsmrqtsxrdwl.supabase.co',
-    anonKey: 'sb_publishable_LHlfSznZ_RO0fxx1F0-Zg_OBXbh5DU',
+    anonKey: 'sb_publishable_LHlfSznZ_ROZ0fxx1F0-Zg_OBXbh5DU',
     authOptions: const FlutterAuthClientOptions(
       detectSessionInUri: true,
     ),
